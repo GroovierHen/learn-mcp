@@ -1,0 +1,30 @@
+{
+  "name": "learn-mcp",
+  "version": "1.0.0",
+  "description": "<picture>   <source media=\"(prefers-color-scheme: dark)\" srcset=\"assets/hero-dark.png\">   <source media=\"(prefers-color-scheme: light)\" srcset=\"assets/hero-light.png\">   <img src=\"assets/hero-light.png\" alt=\"Build and Sell MCP Apps, the CCDV-F Bootcamp Part I: Claude and ChatGPT connect to your multi-tenant MCP server on Cloudflare Workers, backed by Neon with row-level security, pgvector, Durable Objects, Queues and Workflows\" width=\"100%\"> </picture>",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GroovierHen/learn-mcp.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/GroovierHen/learn-mcp/issues"
+  },
+  "homepage": "https://github.com/GroovierHen/learn-mcp#readme",
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261129.1": true,
+    "fsevents@2.3.3": true
+  }
+}
