@@ -1,6 +1,6 @@
 # Step 03: Resources and prompts
 
-**Live MCP URL:** https://learn-mcp-step-03.groovierhen.workers.dev/mcp (live once deployed)
+**Live MCP URL:** https://learn-mcp-step-03.groovierhen.workers.dev/mcp
 
 ## What I built
 
@@ -62,8 +62,12 @@ Skills over MCP is still a beta extension (Claude's public beta started on 24 No
 
 ## Practice questions
 
-(Answers on one line before opening the answers, for example `Practice: 1 B, 2 D, 3 A, ...`.)
+Practice: 1 B, 2 C, 3 B, 4 C, 5 D, 6 A, 7 B, 8 C, 9 C, 10 C
+
+Marked: 6/10. Missed 1 (answer D), 2 (A), 9 (D) and 10 (B).
 
 ## Reflection
 
-(Three lines in my own words: what I learned, what was hard and how I got past it, and what I will learn next on my own.)
+- **What I learned:** Tools are controlled by the model, resources by the app and prompts by the user. The app decides whether to show resources, so I keep `get_note` as a tool, because some apps might not show the resource option.
+- **What was hard:** When I tested resources in Claude, hovering over the connector showed nothing. I tested the same server in the MCP Inspector and the resources and the prompt showed there, and the tools worked in Claude, so my server was fine and the gap was in Claude's app.
+- **What I'll learn next:** Next week I'll test HTML served as an MCP resource by building a small HTML page that shows the weather.
