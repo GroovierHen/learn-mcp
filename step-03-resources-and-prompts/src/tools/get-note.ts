@@ -15,7 +15,7 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
     {
       title: "Get a note",
       description:
-        "Get one note's full text by its ID: title, text and creation time. Use it when the user wants to read " +
+        "Get one note's full text by its ID: title, text, tags and creation time. Use it when the user wants to read " +
         "or quote a note. If you don't have the note's ID, find it with list_notes first.",
       inputSchema,
       outputSchema: noteSchema,
@@ -27,8 +27,9 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
         if (note === null) {
           return noteNotFound(id);
         }
+        const tags = note.tags.length === 0 ? "" : `\nTags: ${note.tags.join(", ")}`;
         return {
-          content: [{ type: "text", text: `${note.title} (created ${note.createdAt})\n\n${note.body}` }],
+          content: [{ type: "text", text: `${note.title} (created ${note.createdAt})${tags}\n\n${note.body}` }],
           structuredContent: { ...note },
         };
       } catch (error) {

@@ -1,82 +1,6 @@
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-
-const PROTOCOL_VERSION = "2026-07-28";
-
-interface NoteSummary {
-  id: string;
-  title: string;
-  createdAt: string;
-}
-
-interface ToolReply {
-  jsonrpc: "2.0";
-  id: number;
-  result?: {
-    content: { type: string; text: string }[];
-    structuredContent?: Record<string, unknown>;
-    isError?: boolean;
-  };
-  error?: { code: number; message: string };
-}
-
-// Reads a JSON-RPC message from either a JSON body or a server-sent-events stream.
-async function readMessage(response: Response): Promise<ToolReply> {
-  const body = await response.text();
-  if (!response.headers.get("content-type")?.includes("text/event-stream")) {
-    return JSON.parse(body) as ToolReply;
-  }
-  const data = body
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice("data:".length).trim());
-  return JSON.parse(data[data.length - 1] ?? "") as ToolReply;
-}
-
-let nextRequestId = 1;
-
-// Sends one tools/call request, the way an MCP client would. Each call is a
-// separate HTTP request, so the Worker builds a brand-new server for it.
-async function callTool(name: string, args: Record<string, unknown>): Promise<ToolReply> {
-  const id = nextRequestId++;
-  const response = await exports.default.fetch("http://localhost/mcp", {
-    method: "POST",
-    headers: {
-      // Real clients always send Host. The handler checks it on localhost to
-      // block DNS-rebinding attacks, and the test runtime doesn't add it for us.
-      host: "localhost",
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "MCP-Protocol-Version": PROTOCOL_VERSION,
-      "Mcp-Method": "tools/call",
-      "Mcp-Name": name,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id,
-      method: "tools/call",
-      params: {
-        name,
-        arguments: args,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-      },
-    }),
-  });
-  expect(response.status).toBe(200);
-  const reply = await readMessage(response);
-  expect(reply.id).toBe(id);
-  return reply;
-}
-
-async function createNote(title: string, body: string): Promise<NoteSummary> {
-  const reply = await callTool("create_note", { title, body });
-  expect(reply.error).toBeUndefined();
-  expect(reply.result?.isError).not.toBe(true);
-  return reply.result?.structuredContent as unknown as NoteSummary;
-}
+import { callTool, createNote, errorText, type NoteSummary } from "./mcp-client";
 
 describe("notes live in KV, not in the Worker's memory", () => {
   it("reads back 20 notes created at the same time, each in a later request", async () => {
@@ -138,13 +62,6 @@ describe("delete_note", () => {
   });
 });
 
-// The text of a reply that must be a tool error (isError), not a JSON-RPC error.
-function errorText(reply: ToolReply): string {
-  expect(reply.error).toBeUndefined();
-  expect(reply.result?.isError).toBe(true);
-  return reply.result?.content[0]?.text ?? "";
-}
-
 describe("invalid input", () => {
   it("says how to fix an empty or over-long title", async () => {
     const empty = errorText(await callTool("create_note", { title: "   ", body: "Some text" }));
@@ -188,5 +105,57 @@ describe("store failures", () => {
     } finally {
       await env.NOTES.delete(key);
     }
+  });
+});
+
+describe("tags", () => {
+  it("saves tags lowercase, once each, and shows them in get_note", async () => {
+    const note = await createNote("Tagged note", "Has tags.", ["Follow-Up", "hamid-traders", "follow-up"]);
+    expect(note.tags).toEqual(["follow-up", "hamid-traders"]);
+
+    const read = await callTool("get_note", { id: note.id });
+    expect(read.result?.structuredContent).toMatchObject({ tags: ["follow-up", "hamid-traders"] });
+    expect(read.result?.content[0]?.text).toContain("Tags: follow-up, hamid-traders");
+  });
+
+  it("saves a note with no tags as an empty list", async () => {
+    const note = await createNote("Untagged note", "No tags.");
+    expect(note.tags).toEqual([]);
+  });
+
+  it("says how to fix a bad tag or too many tags", async () => {
+    const bad = errorText(await callTool("create_note", { title: "T", body: "B", tags: ["not ok!"] }));
+    expect(bad).toContain("lowercase letters, digits and hyphens");
+
+    const many = errorText(
+      await callTool("create_note", { title: "T", body: "B", tags: ["a", "b", "c", "d", "e", "f"] }),
+    );
+    expect(many).toContain("at most 5 tags");
+  });
+
+  it("list_notes with a tag returns only notes with that tag, across every page", async () => {
+    const tag = `t-${crypto.randomUUID().slice(0, 8)}`;
+    const tagged = await Promise.all([1, 2, 3].map((n) => createNote(`Tagged ${n}`, "Has the tag.", [tag])));
+    const untagged = await createNote("Not tagged", "Lacks the tag.", ["other"]);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const args: Record<string, unknown> = { limit: 2, tag: tag.toUpperCase() };
+      if (cursor !== undefined) {
+        args.cursor = cursor;
+      }
+      const reply = await callTool("list_notes", args);
+      expect(reply.result?.isError).not.toBe(true);
+      const page = reply.result?.structuredContent as { notes: NoteSummary[]; nextCursor: string | null };
+      for (const note of page.notes) {
+        expect(note.tags).toContain(tag);
+      }
+      seen.push(...page.notes.map((note) => note.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+
+    expect(seen.sort()).toEqual(tagged.map((note) => note.id).sort());
+    expect(seen).not.toContain(untagged.id);
   });
 });

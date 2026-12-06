@@ -11,7 +11,9 @@ const outputSchema = z.object({
   deleted: noteSummarySchema.describe("The note that was deleted."),
 });
 
-export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
+// onNotesChanged runs after a note is deleted, so clients watching the
+// resource list (subscriptions/listen) hear that it changed.
+export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
   server.registerTool(
     "delete_note",
     {
@@ -31,6 +33,7 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
         if (deleted === null) {
           return noteNotFound(id, "nothing was deleted");
         }
+        onNotesChanged();
         return {
           content: [{ type: "text", text: `Deleted the note "${deleted.title}" (ID ${deleted.id}).` }],
           structuredContent: { deleted },
